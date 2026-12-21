@@ -21,7 +21,7 @@
     height: 100%;
     width: 100%;
     padding: 12px;
-    background-color: var(--background-primary);
+    background-color: var(--stylish-panel-bg, var(--background-primary));
     overflow-y: auto;
     font-family: var(--font-interface);
     box-sizing: border-box;
@@ -736,4 +736,44 @@
 
 .stylish-merge-option-title {
     font-weight: 600;
+}
+
+/* Header buttons wrap on narrow panels */
+.stylish-header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+
+/* File names and extensions */
+.stylish-file-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stylish-file-ext {
+    color: var(--text-faint);
+    font-size: 0.85em;
+}
+
+/* Wrap long names instead of cutting them */
+.stylish-wrap-names .stylish-node-title,
+.stylish-wrap-names .stylish-header-label,
+.stylish-wrap-names .stylish-file-title,
+.stylish-wrap-names .stylish-result-path {
+    min-width: 0;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.stylish-wrap-names .stylish-file-name {
+    align-items: flex-start;
+    overflow: visible;
+    white-space: normal;
+}
+
+.stylish-wrap-names .stylish-node-header {
+    align-items: flex-start;
 }

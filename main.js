@@ -12,6 +12,15 @@ const TEMP_FOLDER = 'Temp_Files';
 const MAX_DEPTH = 32;
 const MAX_NODES = 20000;
 const MAX_FILES_SHOWN = 200;   // files listed per folder before "Show all"
+const SORT_OPTIONS = [
+    ['name-asc', 'File name (A to Z)'],
+    ['name-desc', 'File name (Z to A)'],
+    ['mtime-desc', 'Modified time (new to old)'],
+    ['mtime-asc', 'Modified time (old to new)'],
+    ['ctime-desc', 'Created time (new to old)'],
+    ['ctime-asc', 'Created time (old to new)']
+];
+const DEFAULT_SETTINGS = { showExtensions: true, wrapNames: true, sortOrder: 'name-asc', panelBackground: '' };
 const DEFAULT_COLOR = '#8b5cf6';
 const DEFAULT_TEMPLATES_FOLDER = 'Templates';
 const VIRTUAL_ROOT_NAME = 'Vault';
@@ -212,6 +221,15 @@ function validateFullFileName(name) {
     if (/[\\/:*?"<>|]/.test(name)) return 'A file name cannot contain \\ / : * ? " < > |';
     if (/[. ]$/.test(name)) return 'A file name cannot end with a dot or a space.';
     return null;
+}
+
+// Sorts files like the native file explorer: "name-asc", "mtime-desc", "ctime-asc"...
+function sortFiles(files, order) {
+    const [key, dir] = order.split('-');
+    const sign = dir === 'desc' ? -1 : 1;
+    const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    const time = (f) => (f.stat && f.stat[key]) || 0;
+    return files.sort((a, b) => (key === 'name' ? sign * byName(a, b) : (sign * (time(a) - time(b)) || byName(a, b))));
 }
 
 // Extensions that can be joined as plain text
@@ -696,6 +714,7 @@ class StylishView extends ItemView {
         // Draw inside contentEl: emptying containerEl would also delete the tab header.
         const container = this.contentEl;
         container.addClass('stylish-view-content');
+        container.toggleClass('stylish-wrap-names', this.plugin.settings.wrapNames);
         const prev = container.querySelector('.stylish-container');
         const scroll = prev ? prev.scrollTop : 0;
         const hadFocus = !!this.searchInput && activeDocument.activeElement === this.searchInput;
@@ -704,6 +723,7 @@ class StylishView extends ItemView {
         this.plugin.markKnown();
 
         const mainWrapper = container.createDiv({ cls: 'stylish-container' });
+        if (this.plugin.settings.panelBackground) mainWrapper.setCssProps({ '--stylish-panel-bg': this.plugin.settings.panelBackground });
 
         const header = mainWrapper.createDiv({ cls: 'stylish-header' });
         header.createEl('h3', { text: '🎨 Stylish Folders', cls: 'stylish-title' });
@@ -742,6 +762,13 @@ class StylishView extends ItemView {
         });
         expandBtn.addEventListener('click', () => this.plugin.setAllCollapsed(false));
 
+        const sortBtn = actions.createEl('button', {
+            cls: 'stylish-btn stylish-btn-secondary',
+            text: '↕️',
+            title: 'Sort the files'
+        });
+        sortBtn.addEventListener('click', (e) => this.openSortMenu(e));
+
         const refreshBtn = actions.createEl('button', {
             cls: 'stylish-btn',
             text: '🔄',
@@ -752,6 +779,13 @@ class StylishView extends ItemView {
             this.plugin.notifySync(result);
             this.render();
         });
+
+        const settingsBtn = actions.createEl('button', {
+            cls: 'stylish-btn stylish-btn-secondary',
+            text: '⚙️',
+            title: 'Open the plugin settings'
+        });
+        settingsBtn.addEventListener('click', () => this.plugin.openPluginSettings());
 
         this.pathEl = mainWrapper.createDiv({ cls: 'stylish-pathbar' });
         this.renderPathBar();
@@ -964,7 +998,7 @@ class StylishView extends ItemView {
             if (this.multi.has(file.path)) item.addClass('is-selected');
             const nameSpan = item.createSpan({ cls: 'stylish-file-name' });
             nameSpan.createSpan({ cls: 'stylish-file-icon', text: this.fileIcon(file) });
-            nameSpan.createSpan({ text: file.basename });
+            this.fileLabel(nameSpan, file);
             item.createSpan({ cls: 'stylish-result-path', text: parentOf(file.path) || '/' });
             nameSpan.addEventListener('click', (e) => this.onFileClick(e, file));
             this.bindFileMenu(item, file);
@@ -974,8 +1008,29 @@ class StylishView extends ItemView {
     fileIcon(file) {
         if (file.name.endsWith('.excalidraw.md') || file.extension === 'excalidraw') return '✏️';
         if (file.extension === 'canvas') return '🎨';
+        if (file.extension === 'base') return '🗄️';
         if (['py', 'js', 'ts', 'html', 'css', 'json', 'cpp', 'sh', 'sql', 'c'].includes(file.extension)) return '💻';
         return '📄';
+    }
+
+    openSortMenu(evt) {
+        const menu = new Menu();
+        for (const [id, label] of SORT_OPTIONS) {
+            menu.addItem(i => i.setTitle(label).setChecked(this.plugin.settings.sortOrder === id).onClick(async () => {
+                this.plugin.settings.sortOrder = id;
+                await this.plugin.saveState();
+                this.plugin.refreshViews();
+            }));
+        }
+        menu.showAtMouseEvent(evt);
+    }
+
+    // File name followed by its extension (the extension can be switched off in the settings)
+    fileLabel(parent, file) {
+        const title = parent.createSpan({ cls: 'stylish-file-title', text: file.basename });
+        if (this.plugin.settings.showExtensions && file.extension) {
+            title.createSpan({ cls: 'stylish-file-ext', text: `.${file.extension}` });
+        }
     }
 
     /* ---------------- Right-click menu for files ---------------- */
@@ -1270,10 +1325,11 @@ class StylishView extends ItemView {
             if (isExcalidraw) icon = '✏️';
             else if (isCanvas) icon = '🎨';
             else if (isCode) icon = '💻';
+            else if (file.extension === 'base') icon = '🗄️';
 
             const nameSpan = item.createSpan({ cls: 'stylish-file-name' });
             nameSpan.createSpan({ cls: 'stylish-file-icon', text: icon });
-            nameSpan.createSpan({ text: file.basename });
+            this.fileLabel(nameSpan, file);
 
             nameSpan.addEventListener('click', (e) => this.onFileClick(e, file));
 
@@ -1352,6 +1408,12 @@ class StylishView extends ItemView {
             this.createNewFile(folderPath, 'canvas');
         });
 
+        const baseBtn = cardActions.createEl('button', { cls: 'stylish-add-btn', text: '🗄️ Base', title: 'Create a new base (needs the Bases core plugin)' });
+        baseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.createNewFile(folderPath, 'base');
+        });
+
         const codeBtn = cardActions.createEl('button', { cls: 'stylish-add-btn', text: '💻 Code', title: 'Create a new code file' });
         codeBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -1372,6 +1434,7 @@ class StylishView extends ItemView {
             menu.addItem(i => i.setTitle('New note from template…').setIcon('layout-template').onClick(() => this.showTemplateMenu(pos, path)));
             menu.addItem(i => i.setTitle('New Excalidraw drawing').setIcon('pencil').onClick(() => this.createNewExcalidrawFile(path)));
             menu.addItem(i => i.setTitle('New canvas').setIcon('layout-dashboard').onClick(() => this.createNewFile(path, 'canvas')));
+            menu.addItem(i => i.setTitle('New base').setIcon('database').onClick(() => this.createNewFile(path, 'base')));
             menu.addItem(i => i.setTitle('New code file').setIcon('code').onClick(() => this.createNewCodeFile(path)));
             menu.addSeparator();
         }
@@ -1648,9 +1711,7 @@ tags:
     getFilesInFolder(folderPath) {
         const folder = this.plugin.folderAt(folderPath);
         if (folder instanceof TFolder) {
-            return folder.children
-                .filter(file => file instanceof TFile)
-                .sort((a, b) => a.name.localeCompare(b.name));
+            return sortFiles(folder.children.filter(file => file instanceof TFile), this.plugin.settings.sortOrder);
         }
         return [];
     }
@@ -1659,8 +1720,8 @@ tags:
         await this.plugin.ensureFolderPathExists(folderPath);
 
         const timestamp = new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14);
-        const defaultName = extension === 'canvas' ? `Canvas_${timestamp}` : `Note_${timestamp}`;
-        const modalTitle = extension === 'canvas' ? 'New canvas' : 'New Markdown note';
+        const defaultName = `${{ canvas: 'Canvas', base: 'Base' }[extension] || 'Note'}_${timestamp}`;
+        const modalTitle = { canvas: 'New canvas', base: 'New base' }[extension] || 'New Markdown note';
 
         new StylishInputModal(
             this.app,
@@ -1673,6 +1734,8 @@ tags:
                 let initialContent = '';
                 if (extension === 'canvas') {
                     initialContent = '{\n  "nodes": [],\n  "edges": []\n}';
+                } else if (extension === 'base') {
+                    initialContent = 'views:\n  - type: table\n    name: Table\n';
                 } else {
                     initialContent = `---\ndate: ${new Date().toISOString()}\ntags:\n  - ${folderPath.toLowerCase().replace(/\//g, '_')}\n---\n\n# ${fileName.replace(/\.md$/, '')}\n\n`;
                 }
@@ -1702,6 +1765,12 @@ class StylishSettingTab extends PluginSettingTab {
         this.plugin = plugin;
     }
 
+    async update(patch) {
+        Object.assign(this.plugin.settings, patch);
+        await this.plugin.saveState();
+        this.plugin.refreshViews();
+    }
+
     display() {
         const { containerEl } = this;
         containerEl.empty();
@@ -1715,6 +1784,44 @@ class StylishSettingTab extends PluginSettingTab {
                 .onChange(async (value) => {
                     this.plugin.settings.templatesFolder = value.trim();
                     await this.plugin.saveState();
+                }));
+
+        new Setting(containerEl)
+            .setName('Show file extensions')
+            .setDesc('Show the extension (.md, .py, .canvas...) after the name of each file.')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.showExtensions)
+                .onChange((value) => this.update({ showExtensions: value })));
+
+        new Setting(containerEl)
+            .setName('Wrap long names')
+            .setDesc('Long folder names, labels and file names continue on the next line instead of being cut.')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.wrapNames)
+                .onChange((value) => this.update({ wrapNames: value })));
+
+        new Setting(containerEl)
+            .setName('Sort files')
+            .setDesc('Order of the files inside each folder. You can also change it with the sort button of the view.')
+            .addDropdown(dropdown => {
+                for (const [id, label] of SORT_OPTIONS) dropdown.addOption(id, label);
+                dropdown
+                    .setValue(this.plugin.settings.sortOrder)
+                    .onChange((value) => this.update({ sortOrder: value }));
+            });
+
+        new Setting(containerEl)
+            .setName('Panel background color')
+            .setDesc('Background of the folder panel. Use the arrow to go back to the color of your theme.')
+            .addColorPicker(picker => picker
+                .setValue(this.plugin.settings.panelBackground || '#ffffff')
+                .onChange((value) => this.update({ panelBackground: value })))
+            .addExtraButton(button => button
+                .setIcon('rotate-ccw')
+                .setTooltip('Use the theme color')
+                .onClick(async () => {
+                    await this.update({ panelBackground: '' });
+                    this.display();
                 }));
 
         new Setting(containerEl)
@@ -1758,6 +1865,14 @@ class StylishFoldersPlugin extends ObsidianPlugin {
             name: 'Open navigator in the sidebar',
             callback: () => {
                 this.activateSidebarView();
+            }
+        });
+
+        this.addCommand({
+            id: 'open-navigator-tab',
+            name: 'Open navigator in a tab',
+            callback: () => {
+                this.activateTabView();
             }
         });
 
@@ -1807,7 +1922,23 @@ class StylishFoldersPlugin extends ObsidianPlugin {
         this.registerEvent(this.app.vault.on('rename', (file, oldPath) => this.onVaultRename(file, oldPath)));
     }
 
+    // The plugin settings in Obsidian's own settings window (uses internal, undocumented objects)
+    openPluginSettings() {
+        const setting = this.app.setting;
+        if (setting && typeof setting.open === 'function') {
+            setting.open();
+            if (typeof setting.openTabById === 'function') setting.openTabById(this.manifest.id);
+        } else {
+            new Notice('Open Settings, Community plugins, Stylish Folders.');
+        }
+    }
+
+    // Default place: the left sidebar, next to the native file explorer (it can be moved afterwards)
     async activateView() {
+        await this.activateSidebarView();
+    }
+
+    async activateTabView() {
         const { workspace } = this.app;
         let leaf = workspace.getLeavesOfType(VIEW_TYPE_STYLISH)[0];
 
@@ -1825,7 +1956,10 @@ class StylishFoldersPlugin extends ObsidianPlugin {
 
         if (!leaf) {
             leaf = workspace.getLeftLeaf(false);
-            if (!leaf) return;
+            if (!leaf) {
+                await this.activateTabView();
+                return;
+            }
             await leaf.setViewState({ type: VIEW_TYPE_STYLISH, active: true });
         }
 
@@ -1846,7 +1980,11 @@ class StylishFoldersPlugin extends ObsidianPlugin {
         this.known = asMap(data.known);
         const settings = asMap(data.settings);
         this.settings = {
-            templatesFolder: typeof settings.templatesFolder === 'string' ? settings.templatesFolder : DEFAULT_TEMPLATES_FOLDER
+            templatesFolder: typeof settings.templatesFolder === 'string' ? settings.templatesFolder : DEFAULT_TEMPLATES_FOLDER,
+            showExtensions: typeof settings.showExtensions === 'boolean' ? settings.showExtensions : DEFAULT_SETTINGS.showExtensions,
+            wrapNames: typeof settings.wrapNames === 'boolean' ? settings.wrapNames : DEFAULT_SETTINGS.wrapNames,
+            sortOrder: SORT_OPTIONS.some(o => o[0] === settings.sortOrder) ? settings.sortOrder : DEFAULT_SETTINGS.sortOrder,
+            panelBackground: typeof settings.panelBackground === 'string' && /^#[0-9a-fA-F]{6}$/.test(settings.panelBackground) ? settings.panelBackground : DEFAULT_SETTINGS.panelBackground
         };
     }
 
@@ -1894,6 +2032,12 @@ class StylishFoldersPlugin extends ObsidianPlugin {
     async initialSetup() {
         if (!this.pendingInit) return;
         this.pendingInit = false;
+        // First install: show the navigator next to the native file explorer
+        try {
+            await this.activateSidebarView();
+        } catch (err) {
+            console.error('Stylish Folders: could not open the navigator', err);
+        }
         const hasFolders = this.app.vault.getRoot().children.some(c =>
             c instanceof TFolder && !c.name.startsWith('.') && c.name.toLowerCase() !== TEMP_FOLDER.toLowerCase());
         if (hasFolders) {

@@ -42,16 +42,29 @@ On first run the plugin looks at your vault. If it has no folders yet, it create
 
 ![Path bar](docs/screenshots/path-bar.png)
 
-- **Quick creation** – in every card: new Markdown note, note from template, Excalidraw drawing, canvas, code file. Each type of file has its own icon, and code files get small shortcut buttons (see *Optional integrations*).
+- **Quick creation** – in every card: new Markdown note, note from template, Excalidraw drawing, canvas, base, code file. Each type of file has its own icon, and code files get small shortcut buttons (see *Optional integrations*). Bases (`.base` files) need Obsidian's *Bases* core plugin to open.
+- **File names and extensions** – every file shows its extension after the name (`.md`, `.py`, `.base`...). It can be switched off in the settings.
+- **Long names wrap** – long folder names, labels and file names continue on the next line instead of being cut. This can be switched off too.
+- **Sort files** – the ↕️ button sorts the files of every folder like the native file explorer: name (A to Z, Z to A), modified time and created time (new to old, old to new). The same choice is in the settings.
 
-![Overview of a card](docs/screenshots/overview.png)
+![Sort options](docs/screenshots/change-order.png)
+
+- **Panel color** – pick any background color for the panel in the settings, or go back to the color of your theme.
+
+![Changing the panel color](docs/screenshots/change-color.png)
+
+![Overview of a card](docs/screenshots/overview.jpg)
 
 ## Usage
 
-1. Click the **layout grid** icon in the ribbon, or run **Open navigator** from the command palette. **Open navigator in the sidebar** opens it in the left sidebar.
+1. Click the **layout grid** icon in the ribbon, or run **Open navigator** from the command palette. The navigator opens in the left sidebar, next to the native file explorer, and you can move it wherever you like. **Open navigator in a tab** opens it as a normal tab.
 2. Use the `⋯` menu on any folder (or right-click its header) to edit the name and color, add subfolders, collapse its branch, save it as a template or remove it from the hierarchy.
 
 ![Folder menu](docs/screenshots/folder-menu.png)
+
+Subfolders have the same menu, without the "New …" entries.
+
+![Subfolder menu](docs/screenshots/subfolder-menu.png)
 
 ![Editing a folder](docs/screenshots/edit-folder.png)
 
@@ -62,12 +75,15 @@ On first run the plugin looks at your vault. If it has no folders yet, it create
 | 📁 | Create the folders of the hierarchy that do not exist yet |
 | 🌳 | Manage folder templates (save, apply, import, export, delete) |
 | ⏫ / ⏬ | Collapse / expand all folders |
+| ↕️ | Choose how the files are sorted |
 | 🔄 | Refresh the view and sync folders with the vault |
+| ⚙️ | Open the settings of the plugin |
 
 ### Commands
 
 - Open navigator
 - Open navigator in the sidebar
+- Open navigator in a tab
 - Manage folder templates
 - Sync folders with the vault
 - Collapse all folders
@@ -78,7 +94,15 @@ No hotkeys are assigned by default. You can set your own in *Settings → Hotkey
 
 ### Settings
 
+Open them from *Settings → Community plugins → Stylish Folders*, or with the ⚙️ button of the view.
+
+![Plugin settings](docs/screenshots/settings-menu.png)
+
 - **Note templates folder** – the folder that holds your note templates (default: `Templates`). Its Markdown notes are offered by the *Template* button of each card.
+- **Show file extensions** – show the extension after each file name (on by default).
+- **Wrap long names** – long names continue on the next line (on by default).
+- **Sort files** – order of the files inside each folder (default: name, A to Z).
+- **Panel background color** – background of the panel, with a button to go back to the theme color.
 - **Show all vault folders** – replaces the hierarchy with the real folders of the vault (without colors). Files are not touched.
 
 ## Folder templates
@@ -126,6 +150,8 @@ Code files in a card show two small buttons that work with other community plugi
 - **Terminal** (`terminal`) – runs one of that plugin's "open terminal" commands.
 
 To detect these plugins the buttons read Obsidian's internal `app.plugins` and `app.commands` objects, which are not part of the official API. Nothing breaks if they are missing: the buttons simply show a notice.
+
+The ⚙️ button opens the plugin's page in Obsidian's settings through the internal `app.setting` object, which is not part of the official API either. If it is not available, the plugin shows a notice with the path to the settings instead.
 
 ## Privacy and disclosures
 
